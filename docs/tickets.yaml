@@ -88,7 +88,7 @@ tickets:
   feature: F2
   type: feature
   title: Dimensions + calibration
-  status: in-progress
+  status: in-review
   issue: 6
   acceptance:
   - '`dimensions` check with `minAreaRect` and tolerances'
@@ -100,7 +100,7 @@ tickets:
   feature: F2
   type: feature
   title: Surface defects
-  status: todo
+  status: in-progress
   issue: 7
   acceptance:
   - '`surface` check'

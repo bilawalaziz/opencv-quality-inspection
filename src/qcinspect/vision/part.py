@@ -8,7 +8,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from qcinspect.vision.preprocess import gaussian_blur, morph_close, morph_open, otsu_threshold
+from qcinspect.vision.preprocess import class_contrast, gaussian_blur, morph_close, morph_open, otsu_threshold
 from qcinspect.vision.results import CheckResult
 
 CHECK_NAME = "part_detected"
@@ -35,11 +35,7 @@ def segment_part(gray: np.ndarray, spec: Any) -> PartSegmentation | None:
     blurred = gaussian_blur(gray, spec.preprocess.blur_kernel)
     level, binary = otsu_threshold(blurred)
 
-    bright = blurred[binary > 0]
-    dark = blurred[binary == 0]
-    if bright.size == 0 or dark.size == 0:
-        return None
-    if float(bright.mean()) - float(dark.mean()) < spec.part.min_contrast:
+    if class_contrast(blurred, binary) < spec.part.min_contrast:
         return None
 
     binary = morph_open(binary, spec.preprocess.morph_kernel)

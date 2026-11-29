@@ -42,6 +42,19 @@ def otsu_threshold(gray: np.ndarray) -> tuple[float, np.ndarray]:
     return float(level), binary
 
 
+def class_contrast(gray: np.ndarray, binary: np.ndarray) -> float:
+    """Difference between the mean grey level of the bright and the dark class of a binary split.
+
+    Otsu splits any image in two, even a bare belt with a lighting gradient; a real part/belt split
+    has a large contrast, a split of noise or gradient a small one. Returns 0 when a class is empty.
+    """
+    bright = gray[binary > 0]
+    dark = gray[binary == 0]
+    if bright.size == 0 or dark.size == 0:
+        return 0.0
+    return float(bright.mean()) - float(dark.mean())
+
+
 def adaptive_threshold(gray: np.ndarray, block_size: int, c: float) -> np.ndarray:
     """Pixels darker than their local mean (over `block_size` squared) by more than `c` become 255.
 
