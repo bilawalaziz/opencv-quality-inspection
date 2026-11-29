@@ -77,7 +77,7 @@ tickets:
   feature: F2
   type: feature
   title: Preprocessing + part detection
-  status: in-progress
+  status: in-review
   issue: 5
   acceptance:
   - grayscale, blur, Otsu, adaptive threshold, morphology helpers
@@ -88,7 +88,7 @@ tickets:
   feature: F2
   type: feature
   title: Dimensions + calibration
-  status: todo
+  status: in-progress
   issue: 6
   acceptance:
   - '`dimensions` check with `minAreaRect` and tolerances'
