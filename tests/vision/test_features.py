@@ -55,6 +55,22 @@ def test_other_defects_do_not_change_the_hole_count(specs, product, defect):
         assert result.measurements["found"] == expected
 
 
+@pytest.mark.parametrize("product", PRODUCTS)
+def test_an_extra_hole_still_passes_with_more_found_than_expected(specs, product):
+    spec = specs[product]
+    expected = len(synthetic.PRODUCT_GEOMETRY[product].hole_centres_mm)
+    rendered = synthetic.render_part(product, (), 1)
+    image = rendered.image.copy()
+    template = synthetic.make_template(product)
+    cx, cy = (round(v) for v in rendered.truth.centre_px)  # the middle of the plate is free of holes
+    h, w = template.shape
+    image[cy - h // 2 : cy - h // 2 + h, cx - w // 2 : cx - w // 2 + w] = template
+    _, part = part_detected(image, spec)
+    result = features(part, spec)
+    assert result.measurements["found"] == expected + 1
+    assert result.status == "pass"
+
+
 def test_peak_picking_counts_a_broad_peak_once_and_stops_at_min_score():
     scores = np.zeros((60, 60), np.float32)
     scores[20:23, 20:23] = [[0.85, 0.9, 0.85], [0.9, 1.0, 0.9], [0.85, 0.9, 0.85]]  # one feature
