@@ -18,19 +18,35 @@ def _mm_to_px(mm: float, spec: Any) -> int:
     return round(mm / spec.calibration.mm_per_px)
 
 
-def designed_openings(part: PartSegmentation, spec: Any) -> np.ndarray:
-    """Mask of the part's holes: inner openings of at least `ignore_openings_larger_than_mm2`.
+def _circularity(component: np.ndarray) -> float:
+    """4*pi*area / perimeter**2 of a component's outer contour: 1 for a disk, near 0 for a thin line."""
+    contours, _ = cv2.findContours(component, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    contour = max(contours, key=cv2.contourArea)
+    perimeter = cv2.arcLength(contour, True)
+    return 4.0 * np.pi * cv2.contourArea(contour) / perimeter**2 if perimeter > 0 else 0.0
 
-    An opening is plate area where the Otsu image is dark. Small ones (a dark spot that fell below
-    the Otsu level) stay out of this mask so they are still inspected.
+
+def designed_openings(part: PartSegmentation, spec: Any) -> np.ndarray:
+    """Mask of the part's holes: inner openings that are hole-like.
+
+    An opening is plate area where the Otsu image is dark. It counts as a designed hole when its
+    area lies between `ignore_openings_larger_than_mm2` and `opening_max_area_mm2` and its
+    circularity is at least `opening_min_circularity`. Anything else stays out of this mask so it
+    is still inspected: a small dark spot that fell below the Otsu level, a large dark stain, or a
+    thick dark scratch (the blur widens its Otsu-dark band until its area passes the lower limit).
     """
     openings = cv2.bitwise_and(part.filled_mask, cv2.bitwise_not(part.binary))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(openings, connectivity=8)
-    min_area_px = spec.surface.ignore_openings_larger_than_mm2 / spec.calibration.mm_per_px**2
+    mm2_per_px2 = spec.calibration.mm_per_px**2
+    surface = spec.surface
     holes = np.zeros_like(openings)
     for label in range(1, count):
-        if stats[label, cv2.CC_STAT_AREA] >= min_area_px:
-            holes[labels == label] = 255
+        area_mm2 = stats[label, cv2.CC_STAT_AREA] * mm2_per_px2
+        if not surface.ignore_openings_larger_than_mm2 <= area_mm2 <= surface.opening_max_area_mm2:
+            continue
+        component = (labels == label).astype(np.uint8)
+        if _circularity(component) >= surface.opening_min_circularity:
+            holes[component > 0] = 255
     return holes
 
 

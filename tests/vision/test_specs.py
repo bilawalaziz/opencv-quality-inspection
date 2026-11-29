@@ -97,6 +97,21 @@ def test_template_path_is_relative_to_the_spec_file(workdir, monkeypatch):
             "features.0",
             "template file not found",
         ),
+        (
+            lambda d: d["surface"].update(opening_max_area_mm2=20),
+            "surface",
+            "opening_max_area_mm2 must exceed",
+        ),
+        (
+            lambda d: d["surface"].update(opening_min_circularity=1.5),
+            "surface.opening_min_circularity",
+            "less than or equal to 1",
+        ),
+        (
+            lambda d: d["surface"].pop("opening_max_area_mm2"),
+            "surface.opening_max_area_mm2",
+            "Field required",
+        ),
         (lambda d: d.pop("surface"), "surface", "Field required"),
         (lambda d: d["part"].update(min_part_area=5), "part.min_part_area", "Extra inputs"),
     ],

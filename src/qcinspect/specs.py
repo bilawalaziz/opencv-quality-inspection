@@ -73,10 +73,19 @@ class Surface(_Section):
     edge_margin_mm: float = Field(ge=0)
     hole_margin_mm: float = Field(default=0.6, ge=0)  # growth of hole masks: hole rims are blurred
     ignore_openings_larger_than_mm2: float = Field(gt=0)
+    # A designed hole is round and of a known size range; a larger or elongated dark region is a defect.
+    opening_max_area_mm2: float = Field(gt=0)
+    opening_min_circularity: float = Field(gt=0, le=1)
     min_defect_area_mm2: float = Field(gt=0)
     scratch_min_aspect_ratio: float = Field(ge=1)
 
     _check_block_size = field_validator("adaptive_block_size")(_odd_kernel)
+
+    @model_validator(mode="after")
+    def _opening_area_range_is_not_empty(self) -> Surface:
+        if self.opening_max_area_mm2 <= self.ignore_openings_larger_than_mm2:
+            raise ValueError("opening_max_area_mm2 must exceed ignore_openings_larger_than_mm2")
+        return self
 
 
 class Feature(_Section):
