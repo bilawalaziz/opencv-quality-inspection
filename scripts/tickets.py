@@ -8,9 +8,13 @@ GitHub Issues and a GitHub Project through the `gh` CLI; every other command wor
   tickets.py acs F2                     acceptance criteria of a feature, as Markdown
   tickets.py branch F2                  the feature's branch name
   tickets.py next F2                    first ticket of the feature that is not done
+  tickets.py title F2                   the feature's title
   tickets.py set T6 in-review           or: set --feature F2 done
   tickets.py add --feature F3 --title "..." [--type bug] [--ac "..."]...
   tickets.py check                      validate the file and compare it with the table in docs/SPEC.md
+  tickets.py import-spec [--dry-run]    add new features/tickets from the SPEC tables, update changed ones
+  tickets.py pr-body F2                 pull request body: Closes lines, acceptance criteria, evidence
+  tickets.py refs F2|T6 [--keyword K]   "Closes #N" lines for a feature or ticket (for commit messages)
   tickets.py sync [--dry-run]           create missing issues, add them to the Project, mirror status
 """
 
@@ -23,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -40,6 +45,8 @@ PROJECT_STATUS = {
     "in-review": ["In Review", "In Progress"],
     "done": ["Done"],
 }
+# Default install location of the GitHub CLI on Windows, for shells whose PATH predates the install.
+WINDOWS_GH = "C:/Program Files/GitHub CLI/gh.exe"
 LABEL_COLORS = {"ticket": "0e8a16", "bug": "d73a4a", "chore": "c5def5", "feature": "5319e7"}
 HEADER = (
     "# Tickets, features and acceptance criteria. Edit with scripts/tickets.py where possible;\n"
@@ -135,6 +142,10 @@ def cmd_acs(data: dict, args: argparse.Namespace) -> None:
 
 def cmd_branch(data: dict, args: argparse.Namespace) -> None:
     print(feature(data, args.feature)["branch"])
+
+
+def cmd_title(data: dict, args: argparse.Namespace) -> None:
+    print(feature(data, args.feature)["title"])
 
 
 def cmd_next(data: dict, args: argparse.Namespace) -> None:
@@ -234,6 +245,133 @@ def cmd_check(data: dict, args: argparse.Namespace) -> None:
     print(f"ok: {len(data['tickets'])} tickets in {len(data['features'])} features")
 
 
+def spec_features(spec_text: str) -> dict[str, dict]:
+    """Feature id -> {branch, title, tickets} from the feature table in the spec.
+
+    The tickets column lists ids and ranges, e.g. "T0, T1" or "T2–T8" (en dash or hyphen).
+    """
+    features = {}
+    pattern = r"^\| (F\d+) \| `([^`]+)` \| ([^|]+?) \| ([^|]+?) \|\s*$"
+    for fid, branch, title, ids in re.findall(pattern, spec_text, flags=re.MULTILINE):
+        members = []
+        for part in ids.split(","):
+            bounds = re.findall(r"T(\d+)", part)
+            if len(bounds) == 2 and int(bounds[0]) <= int(bounds[1]):
+                members += [f"T{n}" for n in range(int(bounds[0]), int(bounds[1]) + 1)]
+            elif len(bounds) == 1 and re.fullmatch(r"\s*T\d+\s*", part):
+                members.append(f"T{bounds[0]}")
+            else:
+                raise TicketError(f"{fid}: cannot read ticket list {part.strip()!r} (use T2, T3 or T2–T8)")
+        features[fid] = {"branch": branch, "title": title.strip(), "tickets": members}
+    return features
+
+
+def spec_ticket_rows(spec_text: str) -> dict[str, dict]:
+    """Ticket id -> {title, acceptance} from the ticket table; criteria are separated by "; "."""
+    rows = {}
+    for line in spec_text.splitlines():
+        if not re.match(r"^\| T\d+ ", line):
+            continue
+        match = re.fullmatch(r"\| (T\d+) \| ([^|]+?) \| (.+) \|\s*", line)
+        if not match:
+            raise TicketError(f"cannot read ticket row: {line[:60]!r} (titles may not contain '|')")
+        tid, title, acs = match.groups()
+        if tid in rows:
+            raise TicketError(f"{tid} appears twice in the ticket table")
+        rows[tid] = {"title": title.strip(), "acceptance": split_criteria(acs)}
+    return rows
+
+
+def split_criteria(cell: str) -> list[str]:
+    """Split a criteria cell on "; ", except inside `code spans`."""
+    parts, current, in_code = [], "", False
+    i = 0
+    while i < len(cell):
+        if cell[i] == "`":
+            in_code = not in_code
+        if not in_code and cell.startswith("; ", i):
+            parts.append(current.strip())
+            current, i = "", i + 2
+            continue
+        current += cell[i]
+        i += 1
+    parts.append(current.strip())
+    return [p for p in parts if p]
+
+
+def import_changes(data: dict, spec_text: str) -> list[str]:
+    """Apply the SPEC tables to data in place and describe each change. Never deletes anything."""
+    changes = []
+    features = spec_features(spec_text)
+    rows = spec_ticket_rows(spec_text)
+    owner_of = {tid: fid for fid, f in features.items() for tid in f["tickets"]}
+    for fid, f in features.items():
+        entry = {"branch": f["branch"], "title": f["title"]}
+        if fid not in data["features"]:
+            changes.append(f"add feature {fid} {f['title']} ({f['branch']})")
+            data["features"][fid] = entry
+        elif data["features"][fid] != entry:
+            changes.append(f"update feature {fid}: {data['features'][fid]} -> {entry}")
+            data["features"][fid] = entry
+    for tid in sorted(set(owner_of) - set(rows), key=lambda i: int(i[1:])):
+        changes.append(f"note: {tid} is listed for {owner_of[tid]} but has no row in the ticket table")
+    known = {t["id"]: t for t in data["tickets"]}
+    for tid, row in rows.items():
+        if tid not in owner_of:
+            raise TicketError(f"{tid} is in the ticket table but in no row of the feature table")
+        if tid not in known:
+            changes.append(
+                f"add ticket {tid}: {row['title']} ({owner_of[tid]}, {len(row['acceptance'])} criteria)"
+            )
+            data["tickets"].append({
+                "id": tid, "feature": owner_of[tid], "type": "feature", "title": row["title"],
+                "status": "todo", "issue": None, "acceptance": row["acceptance"],
+            })  # fmt: skip
+            continue
+        t = known[tid]
+        for key, value in (
+            ("title", row["title"]),
+            ("acceptance", row["acceptance"]),
+            ("feature", owner_of[tid]),
+        ):
+            if t[key] != value:
+                changes.append(f"update {tid} {key}")
+                t[key] = value
+    for tid in sorted(set(known) - set(rows), key=lambda i: (i[0], int(i[1:]))):
+        if tid.startswith("T"):
+            changes.append(f"note: {tid} is not in SPEC.md (kept; remove it by hand if it was dropped)")
+    data["tickets"].sort(key=lambda t: (t["id"][0] != "T", int(t["id"][1:])))
+    return changes
+
+
+def cmd_import_spec(data: dict, args: argparse.Namespace) -> None:
+    changes = import_changes(data, SPEC_FILE.read_text(encoding="utf-8"))
+    for change in changes:
+        print(("would " if args.dry_run else "") + change)
+    if not changes:
+        print("tickets.yaml already matches SPEC.md")
+    elif not args.dry_run:
+        save(data)
+
+
+def refs(data: dict, target: str, keyword: str = "Closes") -> list[str]:
+    targets = tickets_of(data, target) if target in data["features"] else [find(data, target)]
+    return [f"{keyword} #{t['issue']}" for t in targets if t.get("issue")]
+
+
+def cmd_refs(data: dict, args: argparse.Namespace) -> None:
+    print("\n".join(refs(data, args.target, args.keyword)))
+
+
+def cmd_pr_body(data: dict, args: argparse.Namespace) -> None:
+    lines = refs(data, args.feature) or ["(tickets not synced to GitHub yet)"]
+    print("\n".join([
+        "## Tickets", *lines, "", acs_markdown(data, args.feature).replace("# ", "## ", 1), "## Evidence",
+        "- [ ] `scripts/test.sh all`: <passed / total>", "- [ ] `scripts/lint.sh all` clean",
+        "- [ ] `scripts/tickets.py check` ok", "- [ ] Local stack smoke test, if runtime behaviour changed",
+    ]))  # fmt: skip
+
+
 # --- GitHub ------------------------------------------------------------------------------------------------
 
 
@@ -242,7 +380,8 @@ class GitHub:
 
     def __init__(self, dry_run: bool):
         self.dry_run = dry_run
-        self.gh = shutil.which(os.environ.get("TICKETS_GH", "gh"))
+        override = os.environ.get("TICKETS_GH")
+        self.gh = shutil.which(override) if override else shutil.which("gh") or shutil.which(WINDOWS_GH)
 
     def ready(self) -> bool:
         if not self.gh:
@@ -361,7 +500,7 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
             "--limit",
             "500",
             "--json",
-            "number,title,state",
+            "number,title,state,body",
         )
     )
     by_title = {i["title"]: i for i in existing}
@@ -382,6 +521,14 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
             t["issue"] = int(url.rstrip("/").rsplit("/", 1)[-1])
             by_number[t["issue"]] = {"number": t["issue"], "title": title, "state": "OPEN"}
             save(data)
+        else:
+            if by_number.get(t["issue"], {}).get("title") not in (None, title):
+                gh.write("issue", "edit", str(t["issue"]), "--repo", repo, "--title", title)
+            current = by_number.get(t["issue"], {}).get("body")
+            wanted_body = issue_body(data, t)
+            if current is not None and _unticked(current) != _unticked(wanted_body):
+                new_body = _keep_ticks(current, wanted_body)
+                gh.write("issue", "edit", str(t["issue"]), "--repo", repo, "--body", new_body)
         issue_url = f"https://github.com/{repo}/issues/{t['issue']}"
         if not t.get("project_item"):
             out = gh.write(
@@ -407,6 +554,23 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
     print(f"synced {len(data['tickets'])} tickets with {repo}, project {number}")
 
 
+def _unticked(body: str) -> str:
+    # GitHub may return bodies edited in the web UI with CRLF line endings.
+    return body.replace("\r\n", "\n").replace("- [x] ", "- [ ] ").replace("- [X] ", "- [ ] ").strip()
+
+
+def _keep_ticks(current: str, new: str) -> str:
+    """New body, with boxes ticked on GitHub kept ticked when their criterion text is unchanged."""
+    ticked = Counter(line[6:] for line in current.splitlines() if line.lower().startswith("- [x] "))
+    lines = []
+    for line in new.splitlines():
+        if line.startswith("- [ ] ") and ticked[line[6:]] > 0:
+            ticked[line[6:]] -= 1  # each tick is used once, so duplicate criteria keep their own state
+            line = f"- [x] {line[6:]}"
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
 def _sync_offline_preview(data: dict, gh: GitHub) -> None:
     for t in data["tickets"]:
         if not t.get("issue"):
@@ -429,6 +593,7 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("acs").add_argument("feature")
     sub.add_parser("branch").add_argument("feature")
     sub.add_parser("next").add_argument("feature")
+    sub.add_parser("title").add_argument("feature")
     s = sub.add_parser("set")
     s.add_argument("id", nargs="?")
     s.add_argument("status")
@@ -439,13 +604,20 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--type", default="feature")
     s.add_argument("--ac", action="append")
     sub.add_parser("check")
+    sub.add_parser("import-spec").add_argument("--dry-run", action="store_true")
+    sub.add_parser("pr-body").add_argument("feature")
+    s = sub.add_parser("refs")
+    s.add_argument("target")
+    s.add_argument("--keyword", default="Closes", choices=["Closes", "Fixes", "Refs"])
     sub.add_parser("sync").add_argument("--dry-run", action="store_true")
     return p
 
 
 COMMANDS = {
     "list": cmd_list, "show": cmd_show, "acs": cmd_acs, "branch": cmd_branch, "next": cmd_next,
+    "title": cmd_title,
     "set": cmd_set, "add": cmd_add, "check": cmd_check, "sync": cmd_sync,
+    "import-spec": cmd_import_spec, "pr-body": cmd_pr_body, "refs": cmd_refs,
 }  # fmt: skip
 
 

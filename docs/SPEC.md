@@ -261,19 +261,20 @@ database for simplicity; a real system would use a file share or object store.
 
 ## 11. Tickets
 
-Tickets are delivered in six feature branches off the integration branch `v1`.
+Tickets are delivered in feature branches off the integration branch `v1`.
 A feature is merged with `--no-ff` only after its tests pass, lint is clean and a
 review against these acceptance criteria has passed. The machine-readable copy of
 this table, with status and GitHub issue numbers, is `docs/tickets.yaml`.
 
-| Feature | Branch | Tickets |
-|---------|--------|---------|
-| F1 | `feature/foundation` | T0, T1 |
-| F2 | `feature/vision` | T2–T8 |
-| F3 | `feature/service` | T9–T11 |
-| F4 | `feature/deploy` | T12–T14 |
-| F5 | `feature/cicd` | T15, T16 |
-| F6 | `feature/docs` | T17 |
+| Feature | Branch | Title | Tickets |
+|---------|--------|-------|---------|
+| F1 | `feature/foundation` | Workflow tooling and Python scaffold | T0, T1 |
+| F2 | `feature/vision` | Vision checks and pipeline | T2–T8 |
+| F3 | `feature/service` | Inspection service, storage and observability | T9–T11 |
+| F4 | `feature/deploy` | Docker deployment, Postman and dashboards | T12–T14 |
+| F5 | `feature/cicd` | CI and release | T15, T16 |
+| F6 | `feature/docs` | Documentation | T17 |
+| F7 | `feature/ticket-linking` | Spec import and pull request linking | T18 |
 
 | # | Ticket | Acceptance criteria |
 |---|--------|---------------------|
@@ -295,6 +296,7 @@ this table, with status and GitHub issue numbers, is `docs/tickets.yaml`.
 | T15 | CI | `.github/workflows/ci.yml` (lint, test with PostgreSQL service, docker, e2e, workflows) + `scripts/ci-local.sh` running the same jobs locally; actionlint clean; dependabot config |
 | T16 | Release (CD) | `.github/workflows/release.yml` on `v*.*.*` tags: image to GHCR, offline bundle (`scripts/release-bundle.sh`: saved images, compose, products, install guide) attached to a GitHub Release; bundle builds and installs locally |
 | T17 | Docs | `README.md` (what, architecture, how to run, scope and limits, design decisions), `docs/DESIGN_NOTES.md` (each technique, why it was chosen, trade-offs, design FAQ: lighting, calibration, thresholds, false positives/negatives, classical CV vs deep learning, on-prem operation), `docs/DEVELOPMENT.md` (scripts, branches, tickets, CI/CD) |
+| T18 | Spec import and PR linking | `tickets.py import-spec` adds new features and tickets from these tables and updates changed titles and criteria (`--dry-run` shows the diff); `sync` keeps issue bodies current without undoing ticked boxes; `tickets.py pr-body` and `refs` produce PR bodies and `Closes #N` lines; feature merges reference every ticket and bug issue of the feature; bugs filed with `tickets.py add --type bug` get an issue on the next sync |
 
 ## 12. Tech stack
 

@@ -238,3 +238,227 @@ def test_repository_tickets_file_is_consistent_with_spec():
     data = yaml.safe_load((ROOT / "docs" / "tickets.yaml").read_text(encoding="utf-8"))
     data.setdefault("github", {})
     assert tickets.problems(data, (ROOT / "docs" / "SPEC.md").read_text(encoding="utf-8")) == []
+
+
+IMPORT_SPEC = """| Feature | Branch | Title | Tickets |
+|---------|--------|-------|---------|
+| F1 | `feature/foundation` | Foundation | T0, T1 |
+| F2 | `feature/vision` | Vision | T2–T3 |
+
+| # | Ticket | Acceptance criteria |
+|---|--------|---------------------|
+| T0 | Workflow tooling | tooling works |
+| T1 | Python scaffold | pytest runs; ruff is clean |
+| T2 | Generator | deterministic per seed; draws defects |
+| T3 | Specs | loads YAML |
+"""
+
+
+@pytest.fixture
+def import_spec(files):
+    _, spec = files
+    spec.write_text(IMPORT_SPEC, encoding="utf-8")
+    return files
+
+
+def test_import_spec_adds_features_and_tickets_from_ranges(import_spec):
+    path, _ = import_spec
+    assert run("import-spec") == 0
+    data = tickets.load(path)
+    assert data["features"]["F2"] == {"branch": "feature/vision", "title": "Vision"}
+    new = {t["id"]: t for t in data["tickets"] if t["feature"] == "F2"}
+    assert sorted(new) == ["T2", "T3"], "the en-dash range T2–T3 expands to both tickets"
+    assert new["T2"]["acceptance"] == ["deterministic per seed", "draws defects"]
+    assert new["T2"]["status"] == "todo" and new["T2"]["issue"] is None
+    assert run("check") == 0
+
+
+def test_import_spec_updates_changed_criteria_and_keeps_status_and_issue(import_spec):
+    path, _ = import_spec
+    data = tickets.load(path)
+    data["tickets"][1].update(issue=2, project_item="item-x")
+    tickets.save(data, path)
+    run("import-spec")
+    t1 = tickets.find(tickets.load(path), "T1")
+    assert t1["acceptance"] == ["pytest runs", "ruff is clean"]
+    assert (t1["status"], t1["issue"], t1["project_item"]) == ("in-review", 2, "item-x")
+
+
+def test_import_spec_dry_run_writes_nothing(import_spec, capsys):
+    path, _ = import_spec
+    before = path.read_text(encoding="utf-8")
+    assert run("import-spec", "--dry-run") == 0
+    assert path.read_text(encoding="utf-8") == before
+    assert "would add ticket T2" in capsys.readouterr().out
+
+
+def test_import_spec_never_deletes_and_reports_dropped_tickets(import_spec, capsys):
+    path, spec = import_spec
+    spec.write_text(
+        IMPORT_SPEC.replace("| T1 | Python scaffold | pytest runs; ruff is clean |\n", ""), encoding="utf-8"
+    )
+    run("import-spec")
+    assert "T1" in [t["id"] for t in tickets.load(path)["tickets"]]
+    assert "note: T1 is not in SPEC.md" in capsys.readouterr().out
+
+
+def test_import_spec_rejects_a_ticket_outside_every_feature(import_spec, capsys):
+    _, spec = import_spec
+    spec.write_text(IMPORT_SPEC + "| T9 | Orphan | something |\n", encoding="utf-8")
+    assert run("import-spec") == 1
+    assert "T9 is in the ticket table but in no row of the feature table" in capsys.readouterr().err
+
+
+def test_refs_cover_tickets_and_bugs_of_a_feature(files, capsys):
+    path, _ = files
+    data = tickets.load(path)
+    data["tickets"][0]["issue"] = 1
+    data["tickets"].append({"id": "B1", "feature": "F1", "type": "bug", "title": "Crash", "status": "todo",
+                            "issue": 9, "acceptance": ["no crash"]})  # fmt: skip
+    tickets.save(data, path)
+    run("refs", "F1")
+    assert capsys.readouterr().out.split("\n")[:2] == ["Closes #1", "Closes #9"], (
+        "T1 has no issue and is skipped"
+    )
+    run("refs", "B1", "--keyword", "Fixes")
+    assert capsys.readouterr().out.strip() == "Fixes #9"
+
+
+def test_pr_body_lists_closes_lines_and_acceptance_criteria(files, capsys):
+    path, _ = files
+    data = tickets.load(path)
+    data["tickets"][1]["issue"] = 2
+    tickets.save(data, path)
+    run("pr-body", "F1")
+    body = capsys.readouterr().out
+    assert "Closes #2" in body
+    assert "- [ ] pytest runs" in body
+    assert "## Evidence" in body
+
+
+def test_sync_refreshes_stale_issue_bodies_but_keeps_ticked_boxes(files, fake_gh):
+    path, _ = files
+    run("sync")
+    data = tickets.load(path)
+    t1_body = tickets.issue_body(data, tickets.find(data, "T1"))
+    fake_gh.issues = [
+        {"number": 10, "title": "T0: Workflow tooling", "state": "CLOSED", "body": "old body"},
+        {
+            "number": 3,
+            "title": "T1: Python scaffold",
+            "state": "OPEN",
+            "body": t1_body.replace("- [ ]", "- [x]"),
+        },
+    ]
+    fake_gh.calls.clear()
+    run("sync")
+    edits = fake_gh.made("issue", "edit")
+    assert [c[2] for c in edits] == ["10"], "only the stale body is rewritten; ticking a box is not a change"
+
+
+def test_keep_ticks_keeps_unchanged_criteria_ticked_and_clears_changed_ones():
+    current = "## Acceptance criteria\r\n- [x] loads YAML\r\n- [x] rejects bad tolerance\r\n"
+    current += "- [ ] same\r\n- [x] same\r\n"
+    new = (
+        "## Acceptance criteria\n- [ ] loads YAML\n- [ ] rejects negative tolerance\n- [ ] same\n- [ ] same\n"
+    )
+    lines = tickets._keep_ticks(current, new).splitlines()
+    assert lines[1] == "- [x] loads YAML"
+    assert lines[2] == "- [ ] rejects negative tolerance", "a reworded criterion starts unticked"
+    assert sorted(lines[3:5]) == ["- [ ] same", "- [x] same"], (
+        "one tick for duplicate text ticks one line only"
+    )
+
+
+def test_sync_rewrites_a_stale_body_and_keeps_the_ticks(files, fake_gh):
+    path, _ = files
+    run("sync")
+    data = tickets.load(path)
+    t1 = tickets.find(data, "T1")
+    t1["acceptance"] = ["pytest runs", "ruff is clean"]
+    tickets.save(data, path)
+    old_body = tickets.issue_body(data, {**t1, "acceptance": ["pytest runs"]}).replace("- [ ]", "- [x]")
+    fake_gh.issues = [
+        {
+            "number": 10,
+            "title": "T0: Workflow tooling",
+            "state": "CLOSED",
+            "body": tickets.issue_body(data, data["tickets"][0]),
+        },
+        {
+            "number": 3,
+            "title": "T1: Python scaffold",
+            "state": "OPEN",
+            "body": old_body.replace("\n", "\r\n"),
+        },
+    ]
+    fake_gh.calls.clear()
+    run("sync")
+    edits = [c for c in fake_gh.made("issue", "edit") if "--body" in c]
+    assert [c[2] for c in edits] == ["3"], "an unchanged body with CRLF line endings is not rewritten"
+    body = edits[0][edits[0].index("--body") + 1]
+    assert "- [x] pytest runs" in body and "- [ ] ruff is clean" in body
+
+
+def test_sync_renames_an_issue_whose_ticket_title_changed(files, fake_gh):
+    path, _ = files
+    run("sync")
+    data = tickets.load(path)
+    tickets.find(data, "T1")["title"] = "Python project scaffold"
+    tickets.save(data, path)
+    fake_gh.calls.clear()
+    run("sync")
+    renames = [c for c in fake_gh.made("issue", "edit", "3") if "--title" in c]
+    assert renames and renames[0][renames[0].index("--title") + 1] == "T1: Python project scaffold"
+
+
+def test_a_filed_bug_gets_a_bug_issue_on_the_next_sync(files, fake_gh):
+    path, _ = files
+    run("sync")
+    run("add", "--feature", "F1", "--type", "bug", "--title", "Crash on empty image", "--ac", "returns 400")
+    fake_gh.calls.clear()
+    run("sync")
+    created = fake_gh.made("issue", "create")
+    assert len(created) == 1
+    args = created[0]
+    assert args[args.index("--title") + 1] == "B1: Crash on empty image"
+    assert "bug" in args and "ticket" not in args
+    assert tickets.find(tickets.load(path), "B1")["issue"] == 11
+
+
+@pytest.mark.parametrize(
+    ("ticket_list", "message"),
+    [
+        ("T7–6", "cannot read ticket list"),
+        ("T7–8", "cannot read ticket list"),
+        ("all", "cannot read ticket list"),
+    ],
+)
+def test_import_spec_rejects_unreadable_ticket_lists(import_spec, capsys, ticket_list, message):
+    _, spec = import_spec
+    spec.write_text(IMPORT_SPEC.replace("T2–T3", ticket_list), encoding="utf-8")
+    assert run("import-spec") == 1
+    assert message in capsys.readouterr().err
+
+
+def test_import_spec_tolerates_trailing_spaces_and_keeps_code_spans_whole(import_spec):
+    path, spec = import_spec
+    text = IMPORT_SPEC.replace(
+        "| T3 | Specs | loads YAML |", "| T3 | Specs | loads YAML; `split; not` here |   "
+    )
+    spec.write_text(text.replace("| T2–T3 |", "| T2–T3 |  "), encoding="utf-8")
+    assert run("import-spec") == 0
+    assert tickets.find(tickets.load(path), "T3")["acceptance"] == ["loads YAML", "`split; not` here"]
+
+
+def test_import_spec_rejects_duplicate_and_broken_ticket_rows(import_spec, capsys):
+    _, spec = import_spec
+    spec.write_text(IMPORT_SPEC + "| T3 | Specs again | twice |\n", encoding="utf-8")
+    assert run("import-spec") == 1
+    assert "T3 appears twice" in capsys.readouterr().err
+
+
+def test_explicit_gh_override_never_falls_back_to_the_installed_cli(monkeypatch):
+    monkeypatch.setenv("TICKETS_GH", "C:/nowhere/gh.exe")
+    monkeypatch.setattr(tickets.shutil, "which", lambda name: None if "nowhere" in name else name)
+    assert tickets.GitHub(dry_run=True).gh is None
