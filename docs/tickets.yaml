@@ -122,7 +122,7 @@ tickets:
   feature: F2
   type: feature
   title: Pipeline, annotation, CLI
-  status: in-progress
+  status: in-review
   issue: 9
   acceptance:
   - '`inspect(image, spec)` runs all checks with timing'
