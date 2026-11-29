@@ -55,7 +55,7 @@ tickets:
   feature: F2
   type: feature
   title: Synthetic generator
-  status: in-progress
+  status: in-review
   issue: 3
   acceptance:
   - '`make_part_image(product, defects, seed)` is deterministic per seed'
