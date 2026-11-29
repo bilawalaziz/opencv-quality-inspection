@@ -38,7 +38,8 @@ In scope:
 
 The generator simulates a top-down camera over a dark conveyor belt:
 
-- Image: 640 × 480 px, 8-bit, BGR (what a typical industrial camera gives after debayering).
+- Image: 640 × 480 px, 8-bit. The service accepts grey or BGR (what a typical industrial camera gives after
+  debayering); the generator writes single-channel grey PNGs.
 - Background: dark (grey level about 30).
 - Part: a light rectangular metal plate (about 170) with round through-holes,
   where the dark background shows through.
@@ -70,7 +71,9 @@ PASS only if every check passes. Checks run in this order:
 ### 4.1 `part_detected`
 - Grayscale → Gaussian blur → **Otsu threshold** (the part is bright, the belt dark;
   Otsu picks the threshold from the histogram, so no hand-tuned value).
-- Morphological **opening** (removes speckle noise) and **closing** (fills small gaps).
+- Contrast gate: the mean grey levels of Otsu's two classes must differ by at least `min_contrast`. Otsu always
+  splits an image in two, so an empty belt with a lighting gradient would otherwise yield a half-image "part".
+- Morphological **opening** (removes speckle noise) and **closing** (fills small gaps), kernel `morph_kernel`.
 - `findContours` (external only); the largest contour is the part.
 - FAIL if no contour has area ≥ `min_part_area_mm2`. If it fails, the other checks
   are not run and are reported as `skipped`.
@@ -125,15 +128,18 @@ calibration:
   mm_per_px: 0.2
 preprocess:
   blur_kernel: 5
+  morph_kernel: 3
 part:
   min_part_area_mm2: 1000
+  min_contrast: 60
 dimensions:
   length_mm: {nominal: 80.0, tolerance: 1.0}
   width_mm:  {nominal: 50.0, tolerance: 1.0}
 surface:
   adaptive_block_size: 31
-  adaptive_c: 12
+  adaptive_c: 6
   edge_margin_mm: 2.0
+  hole_margin_mm: 0.6
   ignore_openings_larger_than_mm2: 20
   min_defect_area_mm2: 0.5
   scratch_min_aspect_ratio: 4.0
@@ -141,11 +147,12 @@ features:
   - name: mounting_hole
     template: templates/bracket-a_hole.png
     expected_count: 2
-    min_score: 0.8
+    min_score: 0.7
 ```
 
-The threshold values above are starting points. Their final values are chosen in
-T4–T7 from the synthetic images, and the reasoning is documented in the design notes.
+These are the tuned values. Each was chosen from margins measured over 100 generator seeds (for example, real
+holes score at least 0.99 and the best non-hole location at most 0.36, so `min_score` sits mid-gap at 0.7), and
+the reasoning is documented in the design notes.
 
 ## 6. API
 

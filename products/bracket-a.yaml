@@ -24,4 +24,4 @@ features:
   - name: mounting_hole
     template: templates/bracket-a_hole.png
     expected_count: 2
-    min_score: 0.8
+    min_score: 0.7
