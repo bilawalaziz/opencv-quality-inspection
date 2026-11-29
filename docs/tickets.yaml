@@ -55,7 +55,7 @@ tickets:
   feature: F2
   type: feature
   title: Synthetic generator
-  status: in-review
+  status: done
   issue: 3
   acceptance:
   - '`make_part_image(product, defects, seed)` is deterministic per seed'
@@ -66,7 +66,7 @@ tickets:
   feature: F2
   type: feature
   title: Product specs
-  status: in-review
+  status: done
   issue: 4
   acceptance:
   - Pydantic models + YAML loader for `products/*.yaml`
@@ -77,7 +77,7 @@ tickets:
   feature: F2
   type: feature
   title: Preprocessing + part detection
-  status: in-review
+  status: done
   issue: 5
   acceptance:
   - grayscale, blur, Otsu, adaptive threshold, morphology helpers
@@ -88,7 +88,7 @@ tickets:
   feature: F2
   type: feature
   title: Dimensions + calibration
-  status: in-review
+  status: done
   issue: 6
   acceptance:
   - '`dimensions` check with `minAreaRect` and tolerances'
@@ -100,7 +100,7 @@ tickets:
   feature: F2
   type: feature
   title: Surface defects
-  status: in-review
+  status: done
   issue: 7
   acceptance:
   - '`surface` check'
@@ -111,7 +111,7 @@ tickets:
   feature: F2
   type: feature
   title: Feature matching
-  status: in-review
+  status: done
   issue: 8
   acceptance:
   - '`features` check'
@@ -122,7 +122,7 @@ tickets:
   feature: F2
   type: feature
   title: Pipeline, annotation, CLI
-  status: in-review
+  status: done
   issue: 9
   acceptance:
   - '`inspect(image, spec)` runs all checks with timing'
