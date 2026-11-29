@@ -95,9 +95,9 @@ def paint_dark(image, shape, grey, rng_seed=1):
     return np.clip(np.rint(out), 0, 255).astype(np.uint8)
 
 
-def surface_with_paint(specs, product, shape_offset, shape, grey, seed=0):
+def surface_with_paint(specs, product, shape_offset, shape, grey, seed=0, spec=None):
     """Surface result for a good part with a dark shape painted `shape_offset` px below the centre."""
-    spec = specs[product]
+    spec = spec or specs[product]
     rendered = synthetic.render_part(product, (), seed)
     cx, cy = rendered.truth.centre_px
     kind, _, size = shape
@@ -116,9 +116,10 @@ def test_real_holes_are_recognised_as_designed_holes(specs, product):
 
 
 @pytest.mark.parametrize("product", PRODUCTS)
-@pytest.mark.parametrize(("area_mm2", "grey"), [(60, 60), (60, 90), (100, 60), (100, 90)])
+@pytest.mark.parametrize(("area_mm2", "grey"), [(80, 60), (80, 90), (100, 60), (100, 90)])
 def test_large_dark_disk_is_a_defect_not_a_hole(specs, product, area_mm2, grey):
-    # Larger than any hole: only the area limit rejects it, since a disk is as round as a hole.
+    # Larger than the product's hole area window: only the area limit rejects it, since a disk is as
+    # round as a hole.
     result = surface_with_paint(specs, product, 8, ("disk", None, area_mm2), grey)
     assert result.status == "fail"
     assert result.measurements["count"] >= 1
@@ -128,8 +129,11 @@ def test_large_dark_disk_is_a_defect_not_a_hole(specs, product, area_mm2, grey):
 @pytest.mark.parametrize("width_px", [3, 4])
 @pytest.mark.parametrize("grey", [30, 50])
 def test_thick_dark_scratch_is_a_defect_not_a_hole(specs, product, width_px, grey):
-    # 20 mm long. Its Otsu-dark band reaches the hole area range after blurring; only its shape gives it away.
-    result = surface_with_paint(specs, product, 8, ("line", None, (100, width_px)), grey)
+    # 20 mm long; its Otsu-dark band is about 20 mm2 after blurring. The hole area window is widened
+    # to include it, so only its shape can keep it from being masked as a hole.
+    probe = specs[product].model_copy(deep=True)
+    probe.surface.opening_min_area_mm2 = 10.0
+    result = surface_with_paint(specs, product, 8, ("line", None, (100, width_px)), grey, spec=probe)
     assert result.status == "fail"
     assert result.measurements["count"] >= 1
 

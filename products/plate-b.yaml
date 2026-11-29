@@ -17,8 +17,8 @@ surface:
   adaptive_c: 6
   edge_margin_mm: 2.0
   hole_margin_mm: 0.6
-  ignore_openings_larger_than_mm2: 20
-  opening_max_area_mm2: 52.5
+  opening_min_area_mm2: 22.5
+  opening_max_area_mm2: 34
   opening_min_circularity: 0.5
   min_defect_area_mm2: 0.5
   scratch_min_aspect_ratio: 4.0

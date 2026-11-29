@@ -91,7 +91,7 @@ PASS only if every check passes. Checks run in this order:
 - Build an **inspection mask**: the filled part contour, **eroded** by
   `edge_margin_mm` (edges are not inspected), minus the designed holes, dilated slightly.
   An inner opening (dark region inside the part outline) is a designed hole when its area is between
-  `ignore_openings_larger_than_mm2` and `opening_max_area_mm2` and its circularity (4πA/P² of its
+  `opening_min_area_mm2` and `opening_max_area_mm2` and its circularity (4πA/P² of its
   contour) is at least `opening_min_circularity`. A larger or elongated dark region, such as a big
   stain or a thick dark scratch, stays in the mask and is inspected. A round dark stain whose area
   falls between the two area limits cannot be told from a hole, since the spec does not give hole positions.
@@ -144,8 +144,8 @@ surface:
   adaptive_c: 6
   edge_margin_mm: 2.0
   hole_margin_mm: 0.6
-  ignore_openings_larger_than_mm2: 20
-  opening_max_area_mm2: 52.5
+  opening_min_area_mm2: 40
+  opening_max_area_mm2: 60
   opening_min_circularity: 0.5
   min_defect_area_mm2: 0.5
   scratch_min_aspect_ratio: 4.0
