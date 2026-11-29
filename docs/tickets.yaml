@@ -224,7 +224,7 @@ tickets:
   feature: F7
   type: feature
   title: Spec import and PR linking
-  status: in-review
+  status: done
   issue: 19
   acceptance:
   - '`tickets.py import-spec` adds new features and tickets from these tables and updates changed titles and criteria (`--dry-run` shows the diff)'
