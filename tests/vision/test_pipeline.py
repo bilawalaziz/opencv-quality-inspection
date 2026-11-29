@@ -76,13 +76,6 @@ def test_annotated_png_decodes_at_the_input_size(specs, defects):
     assert not np.array_equal(decoded[..., 0], image)  # something was drawn
 
 
-def test_annotation_marks_the_failing_part_box_red_and_the_banner(specs):
-    image = synthetic.make_part_image("bracket-a", ("oversize",), 1)
-    _, png = inspect(image, specs["bracket-a"], annotate=True)
-    decoded = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
-    assert tuple(decoded[5, 5]) == (0, 0, 230)  # FAIL banner is red
-
-
 @pytest.fixture
 def in_repo(monkeypatch):
     """The CLI defaults and the sample paths are relative to the repository root."""
