@@ -163,7 +163,8 @@ def test_sync_creates_missing_issues_and_adopts_existing_ones(files, fake_gh):
     assert [t["issue"] for t in data["tickets"]] == [10, 3]
     assert all(t["project_item"] for t in data["tickets"])
     assert data["github"]["project_number"] == 7
-    assert fake_gh.made("project", "link")
+    assert fake_gh.made("project", "link", "7", "--owner", "me", "--repo", "qc")
+    assert data["github"]["project_linked"] is True
 
 
 def test_sync_creates_only_missing_labels(files, fake_gh):
@@ -195,6 +196,17 @@ def test_sync_is_idempotent(files, fake_gh):
     assert not fake_gh.made("issue", "create")
     assert not fake_gh.made("project", "create")
     assert not fake_gh.made("project", "item-add")
+    assert not fake_gh.made("project", "link")
+
+
+def test_sync_retries_a_failed_link_without_creating_another_project(files, fake_gh):
+    path, _ = files
+    data = tickets.load(path)
+    data["github"]["project_number"] = 7  # created earlier, link never succeeded
+    tickets.save(data, path)
+    run("sync")
+    assert not fake_gh.made("project", "create")
+    assert fake_gh.made("project", "link", "7")
 
 
 def test_sync_uses_in_review_option_when_present(files, monkeypatch):

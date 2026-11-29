@@ -4,7 +4,8 @@ github:
   owner: '@me'
   repo: null
   project_title: QC Inspection
-  project_number: null
+  project_number: 4
+  project_linked: true
 features:
   F1:
     branch: feature/foundation
@@ -30,171 +31,189 @@ tickets:
   type: chore
   title: Workflow tooling
   status: done
-  issue: null
+  issue: 1
   acceptance:
   - '`docs/tickets.yaml` + `scripts/tickets.py` (list, show, acs, set, add, check, sync with `--dry-run`)'
   - '`scripts/feature.sh start/finish` with test, lint and review gates'
   - issue and PR templates
   - '`tickets.py check` passes'
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0K4M
 - id: T1
   feature: F1
   type: chore
   title: Python scaffold
   status: done
-  issue: null
+  issue: 2
   acceptance:
   - '`pyproject.toml` (Python 3.12, deps, ruff, pytest config), package skeleton, `scripts/setup.sh`, `scripts/test.sh`, pre-commit installed'
   - '`pytest` runs'
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0K8w
 - id: T2
   feature: F2
   type: feature
   title: Synthetic generator
   status: todo
-  issue: null
+  issue: 3
   acceptance:
   - '`make_part_image(product, defects, seed)` is deterministic per seed'
   - draws each defect type
   - CLI writes samples to `samples/` and templates to `products/templates/`
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LCA
 - id: T3
   feature: F2
   type: feature
   title: Product specs
   status: todo
-  issue: null
+  issue: 4
   acceptance:
   - Pydantic models + YAML loader for `products/*.yaml`
   - both products load
   - invalid values (negative tolerance, even blur kernel, missing template) are rejected with a clear error
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LFI
 - id: T4
   feature: F2
   type: feature
   title: Preprocessing + part detection
   status: todo
-  issue: null
+  issue: 5
   acceptance:
   - grayscale, blur, Otsu, adaptive threshold, morphology helpers
   - '`part_detected` check'
   - empty image fails
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LII
 - id: T5
   feature: F2
   type: feature
   title: Dimensions + calibration
   status: todo
-  issue: null
+  issue: 6
   acceptance:
   - '`dimensions` check with `minAreaRect` and tolerances'
   - good parts within ±0.3 mm of nominal over seeds
   - oversize/undersize fail
   - '`estimate_mm_per_px` within 1%'
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LMA
 - id: T6
   feature: F2
   type: feature
   title: Surface defects
   status: todo
-  issue: null
+  issue: 7
   acceptance:
   - '`surface` check'
   - spots and scratches found and typed correctly
   - good parts (with lighting gradient) have zero defects
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LQc
 - id: T7
   feature: F2
   type: feature
   title: Feature matching
   status: todo
-  issue: null
+  issue: 8
   acceptance:
   - '`features` check'
   - good parts find all holes
   - '`missing_hole` finds one fewer and fails'
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LUA
 - id: T8
   feature: F2
   type: feature
   title: Pipeline, annotation, CLI
   status: todo
-  issue: null
+  issue: 9
   acceptance:
   - '`inspect(image, spec)` runs all checks with timing'
   - full matrix test (every defect fails only its own check)
   - annotated PNG
   - '`python -m qcinspect inspect <img> --product <id>`'
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LXE
 - id: T9
   feature: F3
   type: feature
   title: Database
   status: todo
-  issue: null
+  issue: 10
   acceptance:
   - SQLAlchemy model, Alembic migration `0001`, repository functions (save, get, list with filters)
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LaA
 - id: T10
   feature: F3
   type: feature
   title: Inspection API
   status: todo
-  issue: null
+  issue: 11
   acceptance:
   - products and inspections endpoints and error handling
   - integration tests on PostgreSQL
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LdQ
 - id: T11
   feature: F3
   type: feature
   title: Health and observability
   status: todo
-  issue: null
+  issue: 12
   acceptance:
   - '`/health`, `/ready` (503 when DB down), `/metrics` with the three custom metrics, JSON logging with request id'
   - tests
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LgA
 - id: T12
   feature: F4
   type: feature
   title: Docker
   status: todo
-  issue: null
+  issue: 13
   acceptance:
   - Dockerfile + `compose.yaml` (app, db, prometheus)
   - '`scripts/stack.sh up/smoke/status/logs/down`'
   - an image inspected with curl
   - metrics visible in Prometheus
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0Lkc
 - id: T13
   feature: F4
   type: feature
   title: Postman
   status: todo
-  issue: null
+  issue: 14
   acceptance:
   - '`postman/` collection + environment for every endpoint with test scripts'
   - runs green with newman against Compose
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0Lnc
 - id: T14
   feature: F4
   type: feature
   title: Grafana (optional)
   status: todo
-  issue: null
+  issue: 15
   acceptance:
   - Provisioned datasource and one dashboard (pass rate, inspections/min, p95 duration, failures by check)
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LrU
 - id: T15
   feature: F5
   type: feature
   title: CI
   status: todo
-  issue: null
+  issue: 16
   acceptance:
   - '`.github/workflows/ci.yml` (lint, test with PostgreSQL service, docker, e2e, workflows) + `scripts/ci-local.sh` running the same jobs locally'
   - actionlint clean
   - dependabot config
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0LuU
 - id: T16
   feature: F5
   type: feature
   title: Release (CD)
   status: todo
-  issue: null
+  issue: 17
   acceptance:
   - '`.github/workflows/release.yml` on `v*.*.*` tags: image to GHCR, offline bundle (`scripts/release-bundle.sh`: saved images, compose, products, install guide) attached to a GitHub Release'
   - bundle builds and installs locally
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0Lxk
 - id: T17
   feature: F6
   type: feature
   title: Docs
   status: todo
-  issue: null
+  issue: 18
   acceptance:
   - '`README.md` (what, architecture, how to run, scope and limits, design decisions), `docs/DESIGN_NOTES.md` (each technique, why it was chosen, trade-offs, design FAQ: lighting, calibration, thresholds, false positives/negatives, classical CV vs deep learning, on-prem operation), `docs/DEVELOPMENT.md` (scripts, branches, tickets, CI/CD)'
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0L0c

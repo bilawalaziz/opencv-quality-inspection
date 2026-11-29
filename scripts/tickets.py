@@ -338,7 +338,13 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
         number = json.loads(out)["number"]
         cfg["project_number"] = number
         save(data)  # before linking, so a failed link never leads to a second project on the next run
-        gh.write("project", "link", str(number), "--owner", owner, "--repo", repo)
+    if not cfg.get("project_linked"):
+        # `project link` wants the owner's login, not @me, and the bare repository name.
+        repo_owner, repo_name = repo.split("/", 1)
+        gh.write("project", "link", str(number), "--owner", repo_owner, "--repo", repo_name)
+        if not args.dry_run:
+            cfg["project_linked"] = True
+            save(data)
     project_id = json.loads(gh.read("project", "view", str(number), "--owner", owner, "--format", "json"))[
         "id"
     ]
