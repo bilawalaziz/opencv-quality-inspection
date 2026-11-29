@@ -1,0 +1,21 @@
+name: Ticket
+description: A planned piece of work with acceptance criteria
+title: "T<n>: "
+labels: [ticket]
+body:
+  - type: input
+    id: feature
+    attributes:
+      label: Feature
+      description: Feature id and branch from docs/tickets.yaml, e.g. F2 (feature/vision)
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: One checkbox per criterion. Add the ticket to docs/SPEC.md and docs/tickets.yaml as well.
+      value: |
+        - [ ]
+    validations:
+      required: true
