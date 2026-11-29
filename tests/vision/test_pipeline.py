@@ -116,6 +116,18 @@ def test_cli_exits_2_for_unusable_input(in_repo, tmp_path, capsys):
     assert main(["inspect", "samples/bracket-a_good.png"]) == 2  # --product is required
 
 
+def test_cli_exits_2_when_the_annotated_image_cannot_be_written(in_repo, tmp_path, capsys):
+    target = tmp_path / "no_such_dir" / "out.png"
+    assert (
+        main(["inspect", "samples/bracket-a_good.png", "--product", "bracket-a", "--annotate", str(target)])
+        == 2
+    )
+    captured = capsys.readouterr()
+    assert captured.err.startswith("error: cannot write the annotated image")
+    assert str(target) in captured.err
+    assert not target.exists()
+
+
 def test_cli_generates_samples_and_templates(tmp_path, capsys):
     assert main(["generate-samples", "--out", str(tmp_path / "s")]) == 0
     assert (tmp_path / "s" / "bracket-a_good.png").is_file()

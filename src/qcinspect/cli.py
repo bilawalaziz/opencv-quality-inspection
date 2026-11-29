@@ -1,6 +1,7 @@
 """Command line: generate sample images and templates, inspect one image.
 
-Exit codes of `inspect`: 0 PASS, 1 FAIL, 2 unusable input (unreadable image, unknown product, bad spec).
+Exit codes of `inspect`: 0 PASS, 1 FAIL, 2 unusable input or output (unreadable image, unknown product,
+bad spec, unwritable --annotate path).
 """
 
 from __future__ import annotations
@@ -58,7 +59,14 @@ def _inspect(args: argparse.Namespace) -> int:
 
     result, png = inspect(image, specs[args.product], annotate=args.annotate is not None)
     if png is not None:
-        Path(args.annotate).write_bytes(png)
+        try:
+            Path(args.annotate).write_bytes(png)
+        except OSError as exc:
+            print(
+                f"error: cannot write the annotated image to {args.annotate}: {exc.strerror or exc}",
+                file=sys.stderr,
+            )
+            return EXIT_USAGE
     print(json.dumps(result.to_dict(), indent=2))
     return EXIT_PASS if result.result == "PASS" else EXIT_FAIL
 
