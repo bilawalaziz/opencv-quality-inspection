@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "qcinspect"
+version = "0.1.0"
+description = "Visual quality inspection service using classical OpenCV checks"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "opencv-python-headless>=5.1,<6",
+    "numpy>=2.5,<3",
+    "pyyaml>=6.0,<7",
+    "pydantic>=2.14,<3",
+    "pydantic-settings>=2.16,<3",
+    "fastapi>=0.165,<0.166",
+    "uvicorn[standard]>=0.55,<0.56",
+    "python-multipart>=0.0.34,<0.1",
+    "sqlalchemy>=2.1,<2.2",
+    "alembic>=1.20,<2",
+    "psycopg[binary]>=3.3,<4",
+    "prometheus-client>=0.26,<0.27",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=9.2,<10",
+    "httpx>=0.29,<0.30",
+    "ruff==0.17.6",
+    "pre-commit>=4.7,<5",
+]
+
+[project.scripts]
+qcinspect = "qcinspect.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/qcinspect"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "N"]
+ignore = ["N806"]  # OpenCV code reads better with names like M, H, W for matrices and sizes
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs a running PostgreSQL (see scripts/test.sh integration)",
+]

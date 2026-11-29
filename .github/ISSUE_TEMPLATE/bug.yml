@@ -1,0 +1,23 @@
+name: Bug
+description: Something does not behave as the spec says
+title: "B<n>: "
+labels: [bug]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: What happens
+      description: Command or request, input image or product id, and the actual output or log line.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+      description: Expected result, with the SPEC section or acceptance criterion it comes from.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
