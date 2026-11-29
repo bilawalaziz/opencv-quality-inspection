@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+.env
+*.log
+.idea/
+.vscode/
+.DS_Store
+out/
+
+# Personal notes and local agent instructions (not shared)
+.scratchpad/
+CLAUDE.local.md
+.claude/
