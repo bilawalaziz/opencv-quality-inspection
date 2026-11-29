@@ -29,7 +29,7 @@ tickets:
   feature: F1
   type: chore
   title: Workflow tooling
-  status: in-review
+  status: done
   issue: null
   acceptance:
   - '`docs/tickets.yaml` + `scripts/tickets.py` (list, show, acs, set, add, check, sync with `--dry-run`)'
@@ -40,7 +40,7 @@ tickets:
   feature: F1
   type: chore
   title: Python scaffold
-  status: in-review
+  status: done
   issue: null
   acceptance:
   - '`pyproject.toml` (Python 3.12, deps, ruff, pytest config), package skeleton, `scripts/setup.sh`, `scripts/test.sh`, pre-commit installed'
