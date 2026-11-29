@@ -310,10 +310,15 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
     owner = cfg.get("owner") or "@me"
     repo = cfg.get("repo") or json.loads(gh.read("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
 
-    labels = {"ticket", "bug", "chore", *(feature_label(data, fid) for fid in data["features"])}
-    for label in sorted(labels):
+    wanted = {"ticket", "bug", "chore", *(feature_label(data, fid) for fid in data["features"])}
+    # Existing labels (such as GitHub's default "bug") are left exactly as the repository has them.
+    present = {
+        lb["name"]
+        for lb in json.loads(gh.read("label", "list", "--repo", repo, "--json", "name", "--limit", "200"))
+    }
+    for label in sorted(wanted - present):
         color = LABEL_COLORS.get(label, LABEL_COLORS["feature"])
-        gh.write("label", "create", label, "--repo", repo, "--color", color, "--force")
+        gh.write("label", "create", label, "--repo", repo, "--color", color)
 
     number = cfg.get("project_number")
     if not number:
@@ -333,7 +338,13 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
         number = json.loads(out)["number"]
         cfg["project_number"] = number
         save(data)  # before linking, so a failed link never leads to a second project on the next run
-        gh.write("project", "link", str(number), "--owner", owner, "--repo", repo)
+    if not cfg.get("project_linked"):
+        # `project link` wants the owner's login, not @me, and the bare repository name.
+        repo_owner, repo_name = repo.split("/", 1)
+        gh.write("project", "link", str(number), "--owner", repo_owner, "--repo", repo_name)
+        if not args.dry_run:
+            cfg["project_linked"] = True
+            save(data)
     project_id = json.loads(gh.read("project", "view", str(number), "--owner", owner, "--format", "json"))[
         "id"
     ]

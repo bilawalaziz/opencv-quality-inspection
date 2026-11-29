@@ -123,6 +123,8 @@ class FakeGh:
             out = json.dumps({"id": "PVT_1"})
         elif args[:2] == ["project", "field-list"]:
             out = json.dumps(self.fields)
+        elif args[:2] == ["label", "list"]:
+            out = json.dumps([{"name": "bug"}])
         elif args[:2] == ["issue", "list"]:
             out = json.dumps(self.issues)
         elif args[:2] == ["issue", "create"]:
@@ -161,7 +163,17 @@ def test_sync_creates_missing_issues_and_adopts_existing_ones(files, fake_gh):
     assert [t["issue"] for t in data["tickets"]] == [10, 3]
     assert all(t["project_item"] for t in data["tickets"])
     assert data["github"]["project_number"] == 7
-    assert fake_gh.made("project", "link")
+    assert fake_gh.made("project", "link", "7", "--owner", "me", "--repo", "qc")
+    assert data["github"]["project_linked"] is True
+
+
+def test_sync_creates_only_missing_labels(files, fake_gh):
+    run("sync")
+    created = {c[2] for c in fake_gh.made("label", "create")}
+    assert created == {"ticket", "chore", "feature:foundation"}, (
+        "the existing 'bug' label must not be touched"
+    )
+    assert not [c for c in fake_gh.made("label", "create") if "--force" in c]
 
 
 def test_sync_mirrors_status_and_issue_state(files, fake_gh):
@@ -184,6 +196,17 @@ def test_sync_is_idempotent(files, fake_gh):
     assert not fake_gh.made("issue", "create")
     assert not fake_gh.made("project", "create")
     assert not fake_gh.made("project", "item-add")
+    assert not fake_gh.made("project", "link")
+
+
+def test_sync_retries_a_failed_link_without_creating_another_project(files, fake_gh):
+    path, _ = files
+    data = tickets.load(path)
+    data["github"]["project_number"] = 7  # created earlier, link never succeeded
+    tickets.save(data, path)
+    run("sync")
+    assert not fake_gh.made("project", "create")
+    assert fake_gh.made("project", "link", "7")
 
 
 def test_sync_uses_in_review_option_when_present(files, monkeypatch):
