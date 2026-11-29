@@ -100,7 +100,7 @@ tickets:
   feature: F2
   type: feature
   title: Surface defects
-  status: in-progress
+  status: in-review
   issue: 7
   acceptance:
   - '`surface` check'
@@ -111,7 +111,7 @@ tickets:
   feature: F2
   type: feature
   title: Feature matching
-  status: todo
+  status: in-progress
   issue: 8
   acceptance:
   - '`features` check'

@@ -70,6 +70,7 @@ class Surface(_Section):
     adaptive_block_size: int
     adaptive_c: float = Field(gt=0)
     edge_margin_mm: float = Field(ge=0)
+    hole_margin_mm: float = Field(default=0.6, ge=0)  # growth of hole masks: hole rims are blurred
     ignore_openings_larger_than_mm2: float = Field(gt=0)
     min_defect_area_mm2: float = Field(gt=0)
     scratch_min_aspect_ratio: float = Field(ge=1)
