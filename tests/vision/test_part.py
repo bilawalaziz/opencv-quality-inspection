@@ -44,3 +44,16 @@ def test_colour_input_gives_the_same_answer(specs):
     bgr = cv2.cvtColor(grey, cv2.COLOR_GRAY2BGR)
     expected = part_detected(grey, specs["plate-b"])[0]
     assert part_detected(to_gray(bgr), specs["plate-b"])[0].measurements == expected.measurements
+
+
+def test_a_bright_object_below_the_minimum_area_is_rejected_by_the_area_gate(specs):
+    spec = specs["bracket-a"]
+    image = synthetic.make_part_image("bracket-a", ("empty",), 0)
+    cv2.rectangle(image, (245, 165), (394, 314), synthetic.PLATE_GREY, -1)  # 150 x 150 px = 900 mm2
+    assert part_detected(image, spec)[0].status == "fail"
+    # Contrast is the same as for a real part; only the area limit (1000 mm2) is what rejects it.
+    relaxed = spec.model_copy(deep=True)
+    relaxed.part.min_part_area_mm2 = 800
+    check, part = part_detected(image, relaxed)
+    assert check.status == "pass"
+    assert check.measurements["area_mm2"] == pytest.approx(900, rel=0.03)
