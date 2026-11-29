@@ -1,9 +1,11 @@
 """T5: dimensions against tolerance, and the calibration helper."""
 
+import cv2
+import numpy as np
 import pytest
 
 from qcinspect import synthetic
-from qcinspect.vision.dimensions import dimensions, estimate_mm_per_px
+from qcinspect.vision.dimensions import dimensions, estimate_mm_per_px, min_area_rect
 from qcinspect.vision.part import part_detected
 
 PRODUCTS = ["bracket-a", "plate-b"]
@@ -74,3 +76,23 @@ def test_calibration_rejects_an_image_without_an_object():
     empty = synthetic.make_part_image("bracket-a", ("empty",), 0)
     with pytest.raises(ValueError, match="no bright object"):
         estimate_mm_per_px(empty, 50.0)
+
+
+def test_calibration_rejects_an_object_too_small_to_measure():
+    image = np.full((480, 640), synthetic.BELT_GREY, np.uint8)
+    image[200:203, 300:303] = 230  # a 3 x 3 px speck: its length is only good to a pixel
+    with pytest.raises(ValueError, match="at least 20 px"):
+        estimate_mm_per_px(image, 50.0)
+    image[200:240, 300:380] = 230  # 80 x 40 px is measurable
+    assert estimate_mm_per_px(image, 50.0) == pytest.approx(50.0 / 79.0)
+
+
+@pytest.mark.parametrize(("w", "h"), [(200, 50), (50, 200)])
+def test_axis_aligned_rect_reads_one_pixel_short(w, h):
+    # The contour runs through boundary pixel centres, so a 200 x 50 px block measures 199 x 49.
+    block = np.zeros((480, 640), np.uint8)
+    block[100 : 100 + h, 100 : 100 + w] = 255
+    contours, _ = cv2.findContours(block, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    rect = min_area_rect(contours[0])
+    assert (rect.length_px, rect.width_px) == (199.0, 49.0)
+    assert rect.angle_deg == 0.0

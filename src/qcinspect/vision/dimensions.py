@@ -36,8 +36,8 @@ def min_area_rect(contour: np.ndarray) -> RectMeasurement:
 
     The contour runs through the centres of the outermost boundary pixels. For a part tilted by a
     degree or two this puts the box within a third of a pixel of the true size (0.07 mm at
-    0.2 mm/px); an exactly axis-aligned part would read one pixel (0.2 mm) short, well inside the
-    tolerances of the product specs.
+    0.2 mm/px); an exactly axis-aligned part (0 or 90 degrees) reads one pixel (0.2 mm) short, for
+    example 199 x 49 px for a 200 x 50 px block, well inside the tolerances of the product specs.
     """
     (cx, cy), (w, h), angle = cv2.minAreaRect(contour)
     if h > w:
@@ -86,12 +86,14 @@ def estimate_mm_per_px(
     blur_kernel: int = 5,
     morph_kernel: int = 3,
     min_contrast: float = 60.0,
+    min_object_px: float = 20.0,
 ) -> float:
     """Calibration factor from a reference block of known length.
 
     The largest bright object is found with the same blur, Otsu and morphology steps as the part,
     and its long side (in px) is divided into the known length. The defaults match the product
-    specs; `min_contrast` rejects an image that shows no block.
+    specs; `min_contrast` rejects an image that shows no block and `min_object_px` one whose block is
+    too small to measure (the contour is only good to about a pixel, so a 20 px block is 5% uncertain).
     """
     if known_length_mm <= 0:
         raise ValueError("known_length_mm must be positive")
@@ -104,4 +106,9 @@ def estimate_mm_per_px(
     if not contours:
         raise ValueError("no bright object found in the calibration image")
     block = min_area_rect(max(contours, key=cv2.contourArea))
+    if block.length_px < min_object_px:
+        raise ValueError(
+            f"the calibration object is {block.length_px:.0f} px long; "
+            f"at least {min_object_px:.0f} px are needed"
+        )
     return known_length_mm / block.length_px
