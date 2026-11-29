@@ -310,10 +310,15 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
     owner = cfg.get("owner") or "@me"
     repo = cfg.get("repo") or json.loads(gh.read("repo", "view", "--json", "nameWithOwner"))["nameWithOwner"]
 
-    labels = {"ticket", "bug", "chore", *(feature_label(data, fid) for fid in data["features"])}
-    for label in sorted(labels):
+    wanted = {"ticket", "bug", "chore", *(feature_label(data, fid) for fid in data["features"])}
+    # Existing labels (such as GitHub's default "bug") are left exactly as the repository has them.
+    present = {
+        lb["name"]
+        for lb in json.loads(gh.read("label", "list", "--repo", repo, "--json", "name", "--limit", "200"))
+    }
+    for label in sorted(wanted - present):
         color = LABEL_COLORS.get(label, LABEL_COLORS["feature"])
-        gh.write("label", "create", label, "--repo", repo, "--color", color, "--force")
+        gh.write("label", "create", label, "--repo", repo, "--color", color)
 
     number = cfg.get("project_number")
     if not number:
