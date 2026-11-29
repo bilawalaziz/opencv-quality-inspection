@@ -238,3 +238,119 @@ def test_repository_tickets_file_is_consistent_with_spec():
     data = yaml.safe_load((ROOT / "docs" / "tickets.yaml").read_text(encoding="utf-8"))
     data.setdefault("github", {})
     assert tickets.problems(data, (ROOT / "docs" / "SPEC.md").read_text(encoding="utf-8")) == []
+
+
+IMPORT_SPEC = """| Feature | Branch | Title | Tickets |
+|---------|--------|-------|---------|
+| F1 | `feature/foundation` | Foundation | T0, T1 |
+| F2 | `feature/vision` | Vision | T2–T3 |
+
+| # | Ticket | Acceptance criteria |
+|---|--------|---------------------|
+| T0 | Workflow tooling | tooling works |
+| T1 | Python scaffold | pytest runs; ruff is clean |
+| T2 | Generator | deterministic per seed; draws defects |
+| T3 | Specs | loads YAML |
+"""
+
+
+@pytest.fixture
+def import_spec(files):
+    _, spec = files
+    spec.write_text(IMPORT_SPEC, encoding="utf-8")
+    return files
+
+
+def test_import_spec_adds_features_and_tickets_from_ranges(import_spec):
+    path, _ = import_spec
+    assert run("import-spec") == 0
+    data = tickets.load(path)
+    assert data["features"]["F2"] == {"branch": "feature/vision", "title": "Vision"}
+    new = {t["id"]: t for t in data["tickets"] if t["feature"] == "F2"}
+    assert sorted(new) == ["T2", "T3"], "the en-dash range T2–T3 expands to both tickets"
+    assert new["T2"]["acceptance"] == ["deterministic per seed", "draws defects"]
+    assert new["T2"]["status"] == "todo" and new["T2"]["issue"] is None
+    assert run("check") == 0
+
+
+def test_import_spec_updates_changed_criteria_and_keeps_status_and_issue(import_spec):
+    path, _ = import_spec
+    data = tickets.load(path)
+    data["tickets"][1].update(issue=2, project_item="item-x")
+    tickets.save(data, path)
+    run("import-spec")
+    t1 = tickets.find(tickets.load(path), "T1")
+    assert t1["acceptance"] == ["pytest runs", "ruff is clean"]
+    assert (t1["status"], t1["issue"], t1["project_item"]) == ("in-review", 2, "item-x")
+
+
+def test_import_spec_dry_run_writes_nothing(import_spec, capsys):
+    path, _ = import_spec
+    before = path.read_text(encoding="utf-8")
+    assert run("import-spec", "--dry-run") == 0
+    assert path.read_text(encoding="utf-8") == before
+    assert "would add ticket T2" in capsys.readouterr().out
+
+
+def test_import_spec_never_deletes_and_reports_dropped_tickets(import_spec, capsys):
+    path, spec = import_spec
+    spec.write_text(
+        IMPORT_SPEC.replace("| T1 | Python scaffold | pytest runs; ruff is clean |\n", ""), encoding="utf-8"
+    )
+    run("import-spec")
+    assert "T1" in [t["id"] for t in tickets.load(path)["tickets"]]
+    assert "note: T1 is not in SPEC.md" in capsys.readouterr().out
+
+
+def test_import_spec_rejects_a_ticket_outside_every_feature(import_spec, capsys):
+    _, spec = import_spec
+    spec.write_text(IMPORT_SPEC + "| T9 | Orphan | something |\n", encoding="utf-8")
+    assert run("import-spec") == 1
+    assert "T9 is in the ticket table but in no row of the feature table" in capsys.readouterr().err
+
+
+def test_refs_cover_tickets_and_bugs_of_a_feature(files, capsys):
+    path, _ = files
+    data = tickets.load(path)
+    data["tickets"][0]["issue"] = 1
+    data["tickets"].append({"id": "B1", "feature": "F1", "type": "bug", "title": "Crash", "status": "todo",
+                            "issue": 9, "acceptance": ["no crash"]})  # fmt: skip
+    tickets.save(data, path)
+    run("refs", "F1")
+    assert capsys.readouterr().out.split("\n")[:2] == ["Closes #1", "Closes #9"], (
+        "T1 has no issue and is skipped"
+    )
+    run("refs", "B1", "--keyword", "Fixes")
+    assert capsys.readouterr().out.strip() == "Fixes #9"
+
+
+def test_pr_body_lists_closes_lines_and_acceptance_criteria(files, capsys):
+    path, _ = files
+    data = tickets.load(path)
+    data["tickets"][1]["issue"] = 2
+    tickets.save(data, path)
+    run("pr-body", "F1")
+    body = capsys.readouterr().out
+    assert "Closes #2" in body
+    assert "- [ ] pytest runs" in body
+    assert "## Evidence" in body
+
+
+def test_sync_refreshes_stale_issue_bodies_but_keeps_ticked_boxes(files, fake_gh):
+    path, _ = files
+    run("sync")
+    data = tickets.load(path)
+    t1_body = tickets.issue_body(data, tickets.find(data, "T1"))
+    fake_gh.issues = [
+        {"number": 10, "title": "T0: Workflow tooling", "state": "CLOSED", "body": "old body"},
+        {
+            "number": 3,
+            "title": "T1: Python scaffold",
+            "state": "OPEN",
+            "body": t1_body.replace("- [ ]", "- [x]"),
+        },
+    ]
+    fake_gh.calls.clear()
+    run("sync")
+    edits = fake_gh.made("issue", "edit")
+    assert [c[2] for c in edits] == ["10"], "only the stale body is rewritten; ticking a box is not a change"

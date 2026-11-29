@@ -25,6 +25,9 @@ features:
   F6:
     branch: feature/docs
     title: Documentation
+  F7:
+    branch: feature/ticket-linking
+    title: Spec import and pull request linking
 tickets:
 - id: T0
   feature: F1
@@ -217,3 +220,16 @@ tickets:
   acceptance:
   - '`README.md` (what, architecture, how to run, scope and limits, design decisions), `docs/DESIGN_NOTES.md` (each technique, why it was chosen, trade-offs, design FAQ: lighting, calibration, thresholds, false positives/negatives, classical CV vs deep learning, on-prem operation), `docs/DEVELOPMENT.md` (scripts, branches, tickets, CI/CD)'
   project_item: PVTI_lAHOAWPmTc4BtuIEzhM0L0c
+- id: T18
+  feature: F7
+  type: feature
+  title: Spec import and PR linking
+  status: in-progress
+  issue: 19
+  acceptance:
+  - '`tickets.py import-spec` adds new features and tickets from these tables and updates changed titles and criteria (`--dry-run` shows the diff)'
+  - '`sync` keeps issue bodies current without undoing ticked boxes'
+  - '`tickets.py pr-body` and `refs` produce PR bodies and `Closes #N` lines'
+  - feature merges reference every ticket and bug issue of the feature
+  - bugs filed with `tickets.py add --type bug` get an issue on the next sync
+  project_item: PVTI_lAHOAWPmTc4BtuIEzhM0O_o
