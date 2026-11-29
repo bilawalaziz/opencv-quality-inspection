@@ -1,0 +1,26 @@
+product_id: bracket-a
+version: 1
+description: Steel mounting plate 80 x 50 mm with two 8 mm holes
+calibration:
+  mm_per_px: 0.2
+preprocess:
+  blur_kernel: 5
+  morph_kernel: 3
+part:
+  min_part_area_mm2: 1000
+  min_contrast: 60
+dimensions:
+  length_mm: {nominal: 80.0, tolerance: 1.0}
+  width_mm:  {nominal: 50.0, tolerance: 1.0}
+surface:
+  adaptive_block_size: 31
+  adaptive_c: 12
+  edge_margin_mm: 2.0
+  ignore_openings_larger_than_mm2: 20
+  min_defect_area_mm2: 0.5
+  scratch_min_aspect_ratio: 4.0
+features:
+  - name: mounting_hole
+    template: templates/bracket-a_hole.png
+    expected_count: 2
+    min_score: 0.8
