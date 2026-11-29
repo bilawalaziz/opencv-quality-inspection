@@ -147,7 +147,8 @@ def cmd_next(data: dict, args: argparse.Namespace) -> None:
 
 def cmd_set(data: dict, args: argparse.Namespace) -> None:
     if args.status not in STATUSES:
-        raise TicketError(f"status must be one of {', '.join(STATUSES)}")
+        usage = "usage: set <id> <status> | set <status> --feature F2"
+        raise TicketError(f"status must be one of {', '.join(STATUSES)} ({usage})")
     if bool(args.id) == bool(args.feature):
         raise TicketError("give either a ticket id or --feature")
     targets = tickets_of(data, args.feature) if args.feature else [find(data, args.id)]
@@ -331,8 +332,8 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
             return
         number = json.loads(out)["number"]
         cfg["project_number"] = number
+        save(data)  # before linking, so a failed link never leads to a second project on the next run
         gh.write("project", "link", str(number), "--owner", owner, "--repo", repo)
-        save(data)
     project_id = json.loads(gh.read("project", "view", str(number), "--owner", owner, "--format", "json"))[
         "id"
     ]

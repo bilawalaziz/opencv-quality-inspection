@@ -33,6 +33,8 @@ case "$action" in
     fi
     if next="$(tickets next "$feature" 2>/dev/null)"; then
       tickets set "$next" in-progress
+      # Committed right away so a later `start` (to resume) still sees a clean tree.
+      git diff --quiet -- docs/tickets.yaml || git commit -q -m "Start $next" -- docs/tickets.yaml
     fi
     tickets acs "$feature"
     ;;
