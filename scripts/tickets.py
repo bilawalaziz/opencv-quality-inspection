@@ -27,6 +27,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 import yaml
@@ -250,25 +251,52 @@ def spec_features(spec_text: str) -> dict[str, dict]:
     The tickets column lists ids and ranges, e.g. "T0, T1" or "T2–T8" (en dash or hyphen).
     """
     features = {}
-    pattern = r"^\| (F\d+) \| `([^`]+)` \| ([^|]+?) \| ([^|]+?) \|$"
+    pattern = r"^\| (F\d+) \| `([^`]+)` \| ([^|]+?) \| ([^|]+?) \|\s*$"
     for fid, branch, title, ids in re.findall(pattern, spec_text, flags=re.MULTILINE):
         members = []
         for part in ids.split(","):
             bounds = re.findall(r"T(\d+)", part)
-            if len(bounds) == 2:
+            if len(bounds) == 2 and int(bounds[0]) <= int(bounds[1]):
                 members += [f"T{n}" for n in range(int(bounds[0]), int(bounds[1]) + 1)]
-            elif len(bounds) == 1:
+            elif len(bounds) == 1 and re.fullmatch(r"\s*T\d+\s*", part):
                 members.append(f"T{bounds[0]}")
+            else:
+                raise TicketError(f"{fid}: cannot read ticket list {part.strip()!r} (use T2, T3 or T2–T8)")
         features[fid] = {"branch": branch, "title": title.strip(), "tickets": members}
     return features
 
 
 def spec_ticket_rows(spec_text: str) -> dict[str, dict]:
     """Ticket id -> {title, acceptance} from the ticket table; criteria are separated by "; "."""
-    rows = re.findall(r"^\| (T\d+) \| ([^|]+?) \| (.+) \|$", spec_text, flags=re.MULTILINE)
-    return {
-        tid: {"title": t.strip(), "acceptance": [a.strip() for a in acs.split("; ")]} for tid, t, acs in rows
-    }
+    rows = {}
+    for line in spec_text.splitlines():
+        if not re.match(r"^\| T\d+ ", line):
+            continue
+        match = re.fullmatch(r"\| (T\d+) \| ([^|]+?) \| (.+) \|\s*", line)
+        if not match:
+            raise TicketError(f"cannot read ticket row: {line[:60]!r} (titles may not contain '|')")
+        tid, title, acs = match.groups()
+        if tid in rows:
+            raise TicketError(f"{tid} appears twice in the ticket table")
+        rows[tid] = {"title": title.strip(), "acceptance": split_criteria(acs)}
+    return rows
+
+
+def split_criteria(cell: str) -> list[str]:
+    """Split a criteria cell on "; ", except inside `code spans`."""
+    parts, current, in_code = [], "", False
+    i = 0
+    while i < len(cell):
+        if cell[i] == "`":
+            in_code = not in_code
+        if not in_code and cell.startswith("; ", i):
+            parts.append(current.strip())
+            current, i = "", i + 2
+            continue
+        current += cell[i]
+        i += 1
+    parts.append(current.strip())
+    return [p for p in parts if p]
 
 
 def import_changes(data: dict, spec_text: str) -> list[str]:
@@ -285,6 +313,8 @@ def import_changes(data: dict, spec_text: str) -> list[str]:
         elif data["features"][fid] != entry:
             changes.append(f"update feature {fid}: {data['features'][fid]} -> {entry}")
             data["features"][fid] = entry
+    for tid in sorted(set(owner_of) - set(rows), key=lambda i: int(i[1:])):
+        changes.append(f"note: {tid} is listed for {owner_of[tid]} but has no row in the ticket table")
     known = {t["id"]: t for t in data["tickets"]}
     for tid, row in rows.items():
         if tid not in owner_of:
@@ -350,7 +380,8 @@ class GitHub:
 
     def __init__(self, dry_run: bool):
         self.dry_run = dry_run
-        self.gh = shutil.which(os.environ.get("TICKETS_GH", "gh")) or shutil.which(WINDOWS_GH)
+        override = os.environ.get("TICKETS_GH")
+        self.gh = shutil.which(override) if override else shutil.which("gh") or shutil.which(WINDOWS_GH)
 
     def ready(self) -> bool:
         if not self.gh:
@@ -491,6 +522,8 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
             by_number[t["issue"]] = {"number": t["issue"], "title": title, "state": "OPEN"}
             save(data)
         else:
+            if by_number.get(t["issue"], {}).get("title") not in (None, title):
+                gh.write("issue", "edit", str(t["issue"]), "--repo", repo, "--title", title)
             current = by_number.get(t["issue"], {}).get("body")
             wanted_body = issue_body(data, t)
             if current is not None and _unticked(current) != _unticked(wanted_body):
@@ -522,15 +555,19 @@ def cmd_sync(data: dict, args: argparse.Namespace) -> None:
 
 
 def _unticked(body: str) -> str:
-    return body.replace("- [x] ", "- [ ] ").replace("- [X] ", "- [ ] ").strip()
+    # GitHub may return bodies edited in the web UI with CRLF line endings.
+    return body.replace("\r\n", "\n").replace("- [x] ", "- [ ] ").replace("- [X] ", "- [ ] ").strip()
 
 
 def _keep_ticks(current: str, new: str) -> str:
     """New body, with boxes ticked on GitHub kept ticked when their criterion text is unchanged."""
-    ticked = {line[6:] for line in current.splitlines() if line.lower().startswith("- [x] ")}
-    lines = [
-        f"- [x] {ln[6:]}" if ln.startswith("- [ ] ") and ln[6:] in ticked else ln for ln in new.splitlines()
-    ]
+    ticked = Counter(line[6:] for line in current.splitlines() if line.lower().startswith("- [x] "))
+    lines = []
+    for line in new.splitlines():
+        if line.startswith("- [ ] ") and ticked[line[6:]] > 0:
+            ticked[line[6:]] -= 1  # each tick is used once, so duplicate criteria keep their own state
+            line = f"- [x] {line[6:]}"
+        lines.append(line)
     return "\n".join(lines) + "\n"
 
 
