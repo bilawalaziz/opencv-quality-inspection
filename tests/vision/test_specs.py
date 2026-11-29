@@ -110,6 +110,17 @@ def test_invalid_spec_is_rejected_with_file_and_field(workdir, change, field, me
     assert message in str(error.value)
 
 
+@pytest.mark.parametrize("value", [".inf", ".nan"])
+def test_infinite_or_nan_values_are_rejected(workdir, value):
+    # An infinite tolerance could never fail the dimensions check.
+    path = write_spec(workdir)
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("tolerance: 1.0", f"tolerance: {value}", 1), encoding="utf-8"
+    )
+    with pytest.raises(SpecError, match=r"dimensions\.length_mm\.tolerance.*finite number"):
+        load_product(path)
+
+
 def test_unreadable_template_image_is_rejected(workdir):
     (workdir / "templates" / "bracket-a_hole.png").write_bytes(b"not an image")
     with pytest.raises(SpecError, match="not a readable image"):

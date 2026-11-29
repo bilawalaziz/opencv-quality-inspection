@@ -34,8 +34,9 @@ def _odd_kernel(value: int) -> int:
 
 
 class _Section(BaseModel):
-    # A misspelt key would silently fall back to a default; reject it instead.
-    model_config = ConfigDict(extra="forbid")
+    # A misspelt key would silently fall back to a default; reject it instead. inf or NaN would make
+    # a threshold or tolerance impossible to fail, so floats must be finite.
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
 class Calibration(_Section):
